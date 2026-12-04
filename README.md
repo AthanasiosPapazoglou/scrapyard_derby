@@ -30,6 +30,7 @@ Your robot is dropped onto a steep, bumpy hill of scrap and starts **spinning cl
 
 - 🦿 **Land on both feet** for a big bounce and more speed. One foot costs you speed; anything else is a crash.
 - 🌀 **Spin in the air** to charge energy. Every turn adds height to your next bounce, so brave spins mean huge jumps.
+  Turns you force backwards by holding are harder, so they charge half as much again.
 - 🔩 **Bad landings break you apart.** Arms go first, then legs.
 - 🚀 **Out of limbs?** Your head fires off like a rocket along your line of travel for one last flight. Where it lands is your score.
 - 🎯 **Not sure how you'll land?** The built-in **Landing Sight** shows it just before touchdown: a gauge beside the robot
@@ -81,7 +82,8 @@ Six races, one per level hill, from *Tinker* and *Rustina* on Rust Hollow to *Th
 - 📊 **Live standings** in the corner, markers on the screen edge for rivals out of view, and a callout when you
   move up (or drop back).
 - 🏆 **Furthest wins.** There's no finish line: each robot races until it breaks down, like a Survival run.
-  If you go down early, the race fast-forwards until your place is settled.
+  If you go down early, the race fast-forwards until your place is settled; then the race card shows at once,
+  and rivals still racing fill in their final distances a moment later.
 - 🔓 **Win to climb.** First place opens the next race. Every race pays scrap for your Survival robot,
   more the better you place, with a bonus for each first win. Later rivals are sharper.
 
@@ -208,7 +210,8 @@ python3 art/make_icon.py && flutter test tool/render_icons_test.dart
 
 **In development (version 1.2.0).** Fully playable: Survival (six levels, stars, Workshop, gadgets) and Versus
 (six races against rival robots), with generated art and music.
-1.2.0 added the Versus mode: live races against three rivals on the same hill, with standings, a race card, and scrap.
+1.2.0 added the Versus mode: live races against three rivals on the same hill, with standings, a race card, and scrap,
+and made backwards (held) spins charge more energy in both modes.
 1.1.2 added the Thanos Productions creator splash, a guided first run with tips on every page, and a real app icon.
 1.1.1 brought a tighter camera, a clearer landing marker, a head launch that flies true,
 part spec sheets with a new stat per slot, and a rebalance so every level is a little meaner than the last.
