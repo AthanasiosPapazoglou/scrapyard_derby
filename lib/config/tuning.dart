@@ -138,6 +138,10 @@ abstract final class Tuning {
   /// speed, jumps ≈ 8 m → ≈ 30 m high.
   static const double spinEnergyMaxTurns = 2.5;
 
+  /// Counter-clockwise turns (made by holding against the robot's own
+  /// spin, harder to do) gather this much more energy than clockwise ones.
+  static const double reverseSpinEnergyFactor = 1.5;
+
   /// Share of the energy bounce each landing type releases. The landing
   /// angle still matters most: a sloppy landing wastes the charge.
   static const double energyReleaseClean = 1.0;
@@ -552,6 +556,143 @@ abstract final class Tuning {
   static const double starFlagClothHeight = 1.5;
   static const double starFlagOutline = 0.15;
 
+  // ---------------------------------------------------------------- Versus
+  // The Versus ladder (1.2.0, docs/ROADMAP.md Block 6): one race per level
+  // hill. The player and 3 rivals race with the same fixed gear; rivals
+  // get harder through their Autopilot skill. Workshop upgrades and
+  // gadgets never apply here. Win (1st place) a race to open the next.
+  // Rival skills balanced in R6 with tool/versus_report_test.dart (24
+  // real races per cell): a skill 0.6 player wins race 1 ~80% of the
+  // time, falling to ~30% by races 5-6; skill 0.8 wins 100% early and
+  // ~2 in 3 at races 5-6; skill 0.4 can win races 1-2 (17-29%). The
+  // strongest rival decides most races: one above ~0.65 beats even a 0.8
+  // player more often than not.
+  static const List<RaceTuning> versusRaces = [
+    RaceTuning(
+      level: 1,
+      partTier: 1,
+      rivals: [
+        RivalTuning(name: 'Tinker', color: 0xFF3AA7A3, skill: 0.3),
+        RivalTuning(name: 'Rustina', color: 0xFF8E5BC8, skill: 0.4),
+        RivalTuning(name: 'Bolt Jr.', color: 0xFF6DB24A, skill: 0.5),
+      ],
+    ),
+    RaceTuning(
+      level: 2,
+      partTier: 2,
+      rivals: [
+        RivalTuning(name: 'Sprocket', color: 0xFF3F7FD0, skill: 0.35),
+        RivalTuning(name: 'Clank-9', color: 0xFFD9578B, skill: 0.45),
+        RivalTuning(name: 'Ember', color: 0xFF3AA7A3, skill: 0.5),
+      ],
+    ),
+    RaceTuning(
+      level: 3,
+      partTier: 3,
+      rivals: [
+        RivalTuning(name: 'Rivet', color: 0xFF6DB24A, skill: 0.35),
+        RivalTuning(name: 'Dyna-Mo', color: 0xFF8E5BC8, skill: 0.5),
+        RivalTuning(name: 'Smogtooth', color: 0xFF3F7FD0, skill: 0.6),
+      ],
+    ),
+    RaceTuning(
+      level: 4,
+      partTier: 4,
+      rivals: [
+        RivalTuning(name: 'Gearlock', color: 0xFFD9578B, skill: 0.4),
+        RivalTuning(name: 'Piston Pete', color: 0xFF3AA7A3, skill: 0.5),
+        RivalTuning(name: 'Volt Viper', color: 0xFF6DB24A, skill: 0.6),
+      ],
+    ),
+    RaceTuning(
+      level: 5,
+      partTier: 5,
+      rivals: [
+        RivalTuning(name: 'Slagjaw', color: 0xFF3F7FD0, skill: 0.45),
+        RivalTuning(name: 'Kiln-X', color: 0xFF8E5BC8, skill: 0.55),
+        RivalTuning(name: 'Magma Max', color: 0xFFD9578B, skill: 0.6),
+      ],
+    ),
+    RaceTuning(
+      level: 6,
+      partTier: 5,
+      gadgets: {'comboCoil': 2, 'shockPads': 1},
+      rivals: [
+        RivalTuning(name: 'Onyx', color: 0xFF3AA7A3, skill: 0.5),
+        RivalTuning(name: 'Crimson Crank', color: 0xFF6DB24A, skill: 0.6),
+        RivalTuning(name: 'The Maw', color: 0xFF8E5BC8, skill: 0.65),
+      ],
+    ),
+  ];
+
+  /// Extra share of a race's scrap by finishing place (index 0 = 1st).
+  static const List<double> versusPlaceBonus = [0.6, 0.3, 0.1, 0];
+
+  /// One-off scrap for the first win of a race, times the race number.
+  static const int versusFirstWinScrap = 150;
+
+  /// Rival robots are drawn see-through (this opacity) and tinted with
+  /// their colour (this much of it), behind the player, so overlapping
+  /// robots read as "not touching".
+  static const double rivalOpacity = 0.7;
+  static const double rivalTint = 0.45;
+
+  /// Rival art is darkened to this share of its brightness before the
+  /// tint, so the player's own robot stands out.
+  static const double rivalDarken = 0.55;
+
+  /// Rival landing sparks and dust use this share of the particles.
+  static const double rivalParticleShare = 0.5;
+
+  /// Rival name tags: height above the robot (m) and text size (m).
+  static const double rivalTagHeight = 2.6;
+  static const double rivalTagTextSize = 0.55;
+
+  /// Seconds (real time) a finished rival's wreck stays on the hill
+  /// before it is cleared away.
+  static const double rivalLingerTime = 4;
+
+  /// Where each rival is dropped, in meters sideways from the player's
+  /// drop point (rival 1, 2, 3), so the 4 robots don't start on top of
+  /// each other. Every robot's distance counts from its own drop
+  /// spot, so a spot ahead is no head start.
+  static const List<double> rivalStartOffsets = [-4, 3, 6];
+
+  /// When the player finishes before their place is settled, the race
+  /// fast-forwards (this many game frames per screen frame) until it is;
+  /// a tap skips faster.
+  static const int raceFastForward = 4;
+  static const int raceFastForwardSkip = 8;
+
+  /// Once the player's place is settled the race card shows at once;
+  /// rivals still running are played out behind it, as fast as the
+  /// device allows: up to this much time per screen frame, and at most
+  /// this many game frames (≈ 45 m of robot travel; the hill is built
+  /// 100 m ahead, and new pieces load between screen frames).
+  static const Duration raceResolveBudget = Duration(milliseconds: 8);
+  static const int raceResolveMaxFrames = 90;
+
+  /// Game time (s) per frame when playing rivals out behind the card: a
+  /// fixed step, like a normal 60 fps frame.
+  static const double raceResolveStep = 1 / 60;
+
+  /// A robot this far (m) below the hill surface has fallen through it
+  /// (should never happen); its run ends there instead of falling forever.
+  static const double fellThroughDepth = 3;
+
+  /// A new place must hold this long (s) before "2ND!" pops up, and the
+  /// callout stays this long.
+  static const double raceCalloutDelay = 0.8;
+  static const double raceCalloutTime = 1.6;
+
+  /// Off-screen rival markers stay between these heights on the screen
+  /// edge (0 = top, 1 = bottom), clear of the HUD.
+  static const double raceMarkerTop = 0.25;
+  static const double raceMarkerBottom = 0.7;
+
+  /// Seconds (real time) the first race's hint card stays up.
+  static const double raceHintTime = 6;
+
   // ---------------------------------------------------------------- Upgrades
   // Workshop upgrades (see lib/game/robot_stats.dart). Each track has
   // [upgradeMaxLevel] levels; level 0 is the plain robot above. Every
@@ -760,4 +901,43 @@ class LevelTuning {
   /// Multiplier on all landing damage: later levels are harsher, which
   /// roughly cancels the extra part HP of the tier they unlock.
   final double damageScale;
+}
+
+/// One Versus race's numbers (see [Tuning.versusRaces]).
+class RaceTuning {
+  const RaceTuning({
+    required this.level,
+    required this.partTier,
+    required this.rivals,
+    this.gadgets = const {},
+  });
+
+  /// The Survival level whose hill, scenery, music and damage it uses.
+  final int level;
+
+  /// The race gear: every part slot at this tier (player and rivals).
+  final int partTier;
+
+  /// Gadget levels the race gear comes with, by gadget id.
+  final Map<String, int> gadgets;
+
+  /// The 3 rival robots.
+  final List<RivalTuning> rivals;
+}
+
+/// A rival robot in a Versus race.
+class RivalTuning {
+  const RivalTuning({
+    required this.name,
+    required this.color,
+    required this.skill,
+  });
+
+  final String name;
+
+  /// Paint colour (ARGB), for its tint, name tag and standings row.
+  final int color;
+
+  /// Autopilot skill: 1 near perfect, 0 clumsy (see autopilot.dart).
+  final double skill;
 }

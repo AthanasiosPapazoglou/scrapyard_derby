@@ -66,7 +66,7 @@ Defaults are in use until the developer changes them.
 | D3 | Shop name in menus | **Workshop** (default) |
 | D4 | Music source | **Generated** by `art/make_music.py` (original composition and synth, like the sound effects). One loop for menu and game for now. |
 | D5 | Sound effects | **Generated** by a script in `art/` (original, retro synth style), like the art |
-| D6 | Rivals | Still open (see CLAUDE.md spec item 7). Not part of this roadmap. |
+| D6 | Rivals | Decided in Block 6 (Versus mode, D44-D53): 3 AI rivals on the same hill, no contact. |
 
 ## Steps
 
@@ -1209,3 +1209,347 @@ Open:
 - Not checked on a device: Android (launcher icon, Android 12+ splash,
   splash ding), the web tab icon. Developer playtest of the guided first
   run and tours, both orientations.
+
+# Block 6: Version 1.2.0 (Versus mode)
+
+Scope change (Nov 20, 2026): a second game mode. The game so far becomes
+**Survival** (unchanged). The new **Versus** mode is a ladder of races:
+the player and 3 rival robots go down the same hill at the same time,
+every robot for itself, ranked live by distance. Each race gives the
+player a fixed robot ("race gear"); Workshop upgrades never apply in
+Versus, so the only way up the ladder is winning each race with the gear
+it hands out. Versus still pays scrap, which buys Survival upgrades.
+Branch `v1.2.0` (from `main`). Same rules: analyze clean, tests pass,
+Simulator check both orientations, commit-and-push command for the
+developer.
+
+## What the request needs (and what the code already gives)
+
+- **No contact between robots:** every robot part already uses collision
+  `Filter(groupIndex: -1)` (`robot_part.dart`), so parts of *any* robots
+  never touch; only the hill does. Rivals are non-interactive for free
+  (a test pins it).
+- **Rival brains:** `Autopilot` (`autopilot.dart`) already plays like a
+  person with a `skill` (noise, reaction, how well it reads bumps). It
+  drives the rivals; "enemies scale with the level" = higher skill (and
+  the same rising gear as the player) per race.
+- **Several robots in one game:** `DerbyGame` assumes one `robot`
+  (spawn, stall timer, run end, hill chunks around `_focusX`, coach).
+  It needs a list of racers, each with its own finish state.
+- **Rival juice:** `Robot` calls `game.effects` (sound, haptics, shake)
+  and `game.startHeadLaunchSlowMo()`. Rivals must stay quiet: small
+  visual effects only, no sound, haptics, shake or slow-mo.
+- **Hill chunks** are built around the player only; a rival far behind
+  or ahead would fall through. Build around every racer still running.
+- **Gear for a race:** `RobotStats.fromLevels(tiers, gadgets:)` and
+  `RobotSprites.look(tierOf)` already take any loadout, not just the
+  profile's.
+
+## 1.2.0 decisions (defaults until the developer changes them)
+
+| # | Question | Default |
+|---|---|---|
+| D44 | Mode names | **Survival** (today's game, levels and stars unchanged) and **Versus**. Main menu PLAY opens a mode choice (two big cards); the level select header says SURVIVAL. |
+| D45 | Ladder | **6 races**, one per level hill (same slope, bumps, damage, scenery, music as that Survival level). Race N+1 unlocks by **winning (1st place)** race N. Versus is open from the start, independent of Survival progress. |
+| D46 | Race gear | Fixed per race, shown before the race: race N = every slot at **tier N** (race 6: tier 5 + Combo Coil 2 + Shock Pads 1). Gadgets the player bought do not apply. The robot wears the race gear's art. Numbers in `Tuning.versusRaces`. |
+| D47 | Rivals | 3 per race, same gear as the player (fair race); difficulty = Autopilot skill. Placeholder skills race 1 → 6: [0.25, 0.35, 0.45] … [0.70, 0.80, 0.88]; R6 balances them. Each rival has an original name and paint colour (e.g. Sprocket, Rustina, Clank-9, Bolt Junior, Dyna-Mo, Gearlock; a set per race), new seed every attempt so rematches differ. |
+| D48 | Rival look | Same sprites tinted in the rival's colour, drawn **behind** the player at ~70% opacity, with a small name tag; so overlaps read as "not touching". Rivals make no sound, haptics, shake or slow-mo; landing sparks/dust stay (smaller). |
+| D49 | How a race ends | Still endless (no finish line). Every racer finishes like a Survival run (head lands / stuck); its distance is final there. Final order = final distances. When the player finishes, the race ends **as soon as the player's place can't change** (every rival still running is already ahead). Otherwise the game fast-forwards (×4, camera on the chasing rival, "FINISHING…", tap to skip = ×8) until it can't. |
+| D50 | Live ranking | Standings panel (top right, under the distance in portrait): 4 rows, place, name, distance, a dot in each robot's colour; finished rows show a flag. Rivals off screen get an edge marker (colour + "+132 m"). A short "2ND!" callout when the player's place changes. |
+| D51 | Rewards | Scrap = Survival formula on the player's distance (level multiplier, star bonus) **+ place bonus** (1st +60%, 2nd +30%, 3rd +10%, 4th +0) **+ one-off +150 × race number** for the first win of each race. Scrap Magnet does not apply (gear is fixed). |
+| D52 | Save | JSON **v5**: `versus.bestPlace` per race (1-4, missing = never raced). Unlocks are derived from it (race N open when race N-1 has bestPlace 1), like stars from best distance. Older saves: nothing raced. |
+| D53 | Tutorial | The guided first run stays Survival only. Versus gets a first-visit tour on the ladder page (race gear, rivals, "win to unlock") and a one-line hint card at the first race start. |
+| D54 | Version | `pubspec.yaml` → `1.2.0+5`. |
+
+## 1.2.0 steps
+
+### R1 — Modes, race data, saved Versus progress  ☑
+- Main menu PLAY → `ModeSelectPage` (`lib/ui/mode_select_page.dart`):
+  SURVIVAL and VERSUS cards (scenery window, one line, progress:
+  "Level N · stars" / "Race N · wins"). Level select header and the run
+  card say SURVIVAL ("SURVIVAL · LEVEL 1 · RUST HOLLOW").
+- `Tuning.versusRaces` (`RaceTuning`: level, partTier, gadgets, 3
+  `RivalTuning` with name, ARGB colour, skill), `versusPlaceBonus`,
+  `versusFirstWinScrap`; `lib/game/races.dart` (`Races.of`, `count`,
+  `racers`, `levelOf`, `tierOf`, `gadgetsOf`, `statsOf`, `placeLabel`).
+- `PlayerProfile`: `bestPlaceOn`, `isRaceUnlocked`, `highestUnlockedRace`,
+  `racesWon`, `recordRace(race, place)` → `RaceRecord` (new best, first
+  win, unlocked race). Save v5 `versus.bestPlace`; bad values dropped;
+  reset clears it; debug unlock-all wins races 1-5.
+- `VersusLadderPage` (`lib/ui/versus_ladder_page.dart`): 6 race cards
+  (hill scenery, best place, "Tier N gear", rival colour dots and names,
+  "Win race N" lock), current race in hazard yellow.
+- Changed from the plan: tapping a race shows a "racing arrives in the
+  next build" note instead of a plain run, because a plain run would
+  record a Survival best with the race gear. R2 starts real races.
+- Shared `StillScene` painter (`lib/ui/still_scene.dart`, moved from the
+  level select) now clips its weather to the window (rain streaks used
+  to spill onto the card text, on the level select too).
+- Tests: `races_test` (one race per hill, 3 rivals, unique names,
+  distinct colours, rising gear and skills, stats from gear, labels),
+  profile Versus group (unlocks, first win once, last race, Survival
+  untouched, JSON/damaged/v4), `mode_select_page_test` (Play → modes →
+  each page; ladder places and locks), layout fit for both new pages on
+  6 sizes. 269 tests pass.
+- Simulator (iPhone 17 Pro Max): menu → PLAY → modes → Versus ladder in
+  portrait and landscape; race tap note.
+
+### R2 — Many robots in one game  ☑
+- `lib/game/racer.dart`: `Racer` (name, colour, player or `Autopilot`,
+  robot, stall timer, finish state, final distance); `RunEnd` moved
+  here (re-exported by `derby_game.dart`).
+- `DerbyGame(race:)`: `level` comes from the race; `racers` = player +
+  3 rivals (Survival: player only). `robot` is now the player's robot;
+  `autopilot` drives the player (tools). Every racer is steered, ended
+  (head down / stuck) and frozen on its own; finished rivals are
+  removed after `Tuning.rivalLingerTime`. Race gear for everyone
+  (`Races.statsOf`, art via `Races.tierOf`). No coach and no star flags
+  in Versus; rivals get fresh Autopilot seeds every attempt.
+- Rivals: `Robot(rival: RivalLook)`, priority 4 (player 5). Parts drawn
+  into a layer at `rivalOpacity` 0.7, washed `rivalTint` 0.45 with the
+  rival colour; `RivalTag` name pill above the robot, one
+  `rivalTagStep` higher per rival so tags don't stack on the shared
+  start. `game.rivalEffects = Effects(quiet: true)`: half the particles,
+  no sound, haptics or shake; no head-launch slow-mo from rivals.
+- `Hill(focusXs:)` + `chunksAround`: chunks around every racer still on
+  the hill (separate islands when racers are far apart).
+- Ladder race cards start races (`GamePage(race:)`, level music). HUD:
+  no star progress in Versus; run card says "VERSUS · RACE N"; no
+  Workshop / Next level from a race; pause says "Ladder".
+- Interim until R3/R4: the race ends for the player like a Survival run
+  and shows the old run card with no scrap; nothing is recorded (and
+  never a Survival best). Rivals keep racing under the card.
+- Tests (`versus_race_test`): player + 3 quiet tinted rivals with race
+  gear behind the player, no coach; a full race where every racer
+  finishes far down the hill (none falls through; 4421 / 2560 / 3140 /
+  4713 m in one run); 4 robots dropped on one spot fall together exactly
+  like a solo robot (fails with robot collision switched on, checked);
+  `chunksAround`; Survival has one racer. 274 tests pass.
+- Learned: a long Versus run doesn't match a solo run exactly even with
+  no contact: rivals add hill chunks, which changes Box2D's contact
+  order, and bouncing amplifies float differences. Test non-contact
+  during the opening drop instead.
+- Simulator (iPhone 17 Pro Max, portrait): race 1 from the ladder;
+  tinted see-through rivals overlap the player at the start, tags
+  stacked; robots spread out of view within seconds (R3's edge markers
+  needed). Nit for R3: high in the air the stacked tags can reach the
+  distance counter.
+
+### R3 — Race HUD and race end  ☑
+- `lib/game/race_standings.dart` (plain logic): `Standing` (one racer's
+  line, `Racer.standing`), `RaceStandings.order` (best first, ties keep
+  racer order so a tie counts for the player), `placeOf`, `placeLocked`
+  (player finished and every running rival already ahead), `chaserIndex`
+  (the running rival behind who is closest); `RivalMarker.offScreen`
+  (edge, height clamped to `raceMarkerTop/Bottom`, "+132 m");
+  `PlaceWatcher` → `PlaceCallout` (a new place must hold
+  `raceCalloutDelay` before "2ND!"; quiet during the opening drop and
+  after the finish).
+- Race end (D49): when the player finishes, the race runs on until the
+  place is locked, then `RunResult` gets `place` and final `standings`.
+  Fast-forward = whole game frames back to back
+  (`Tuning.raceFastForward` 4, a tap → `raceFastForwardSkip` 8), so the
+  race plays out exactly as at normal speed; the camera follows the
+  chasing rival and keeps pace. `DerbyGame.fastForward` (1 = off).
+- HUD (`lib/ui/race_hud.dart`, Versus only, ignores taps): standings
+  panel top right (portrait under the distance, landscape under the
+  buttons; place, colour dot, name, distance, flag when finished, YOU in
+  hazard yellow), edge markers (nudged apart on one edge; hidden under
+  the run card), place callout (yellow up, red down), "FINISHING… ×4 /
+  tap to skip" banner. Interim run card stamp: "4TH PLACE".
+- Tests: `race_standings_test` (order with finished and running racers,
+  ties, place-lock cases, chaser, markers, callout delay / flicker /
+  serial); `versus_race_test` (player out at the start → ×4, tap → ×8,
+  race ends with a place matching the standings, back to ×1; Survival
+  never fast-forwards); layout fit "race hud" (long names, 3 markers,
+  callout, banner) on 6 sizes. 294 tests pass.
+- Simulator (iPhone 17 Pro Max): race 1 in portrait (standings, three
+  markers on the right edge, "4TH PLACE" card) and landscape (panel
+  under the buttons, "2ND!" callout). Widened the panel after names
+  were cut off ("RUSTI…"). The fast-forward itself was not seen there
+  (the rivals were always ahead when the player finished); the test
+  covers it.
+- Still open: the interim run card shows Survival stars/best for a race
+  (R4 replaces it); stacked rival tags high in the air can still reach
+  the distance counter (R2 nit).
+
+### R4 — Race summary and rewards  ☑
+- `scrapReward(place:, firstWinRace:)`: "1st place +60%" (share of the
+  run's own scrap, like the star bonus; 4th adds no line) and "First
+  win, race N" (+150 × N). Versus pays the Survival formula on the
+  distance (level multiplier, star bonus), never "New best", no Scrap
+  Magnet.
+- `DerbyGame._finishRace` records `profile.recordRace(race, place)`,
+  adds the scrap, plays the jingle on a win; `RunResult` gets
+  `isFirstWin` and `unlockedRace`.
+- Race card (`RunSummary` when `result.race` is set): "YOU FINISHED
+  2ND" over the podium (4 rows slide in: place, colour dot, name,
+  distance, flag if finished; YOU in hazard yellow), no stars, best or
+  track strip. Stamp "RACE N UNLOCKED!" (first win of races 1-5) or
+  "FIRST WIN!" (race 6). Buttons Ladder / Retry / Next race (when that
+  race is open); no Workshop. `GamePage` opens the next race in place.
+- Tests: scrap lines per place and first win (`scrap_reward_test`);
+  win recorded and paid, first-win bonus and unlock only once, scrap
+  added, no Survival best (`versus_race_test`, rivals dropped out at the
+  start); `race_summary_test` (podium, stamp, buttons, no Workshop or
+  Best; no stamp or Next race on a repeat; FIRST WIN on its own);
+  layout fit "race summary" on 6 sizes. 306 tests pass.
+- Simulator (iPhone 17 Pro Max, portrait): race 1, 4th place card
+  (rivals still racing ahead without flags, +18 scrap added), Retry
+  starts a new race. Not seen there: a win (no stamp / Next race on
+  screen), and the card in landscape (the layout test covers it).
+- Nit for R5: the wider standings panel covers the stacked rival tags
+  during the opening drop in portrait.
+
+### R5 — Ladder page, gear preview, polish  ☑
+- Ladder cards: the robot in the race's gear stands on each hill window
+  (`RobotFigurePainter`, `Races.tierOf`; greyed with the window while
+  locked); best place as a medal (gold / silver / bronze
+  `military_tech`, trophy outline for 4th or not raced); rival colour
+  chips and names as before.
+- Workshop and Robot Stats: `PageHeader(note:)`, "Upgrades apply to
+  Survival" on its own line under the title (inline it squeezed the
+  counts on phones in portrait).
+- Ladder tour (`PageTour.ladder`): RACE GEAR (race 1 card), RIVALS
+  (its rival row), WIN TO UNLOCK (race 2 card). First race hint
+  (`PageTour.raceHint`, `RaceHintCard`): one card for
+  `Tuning.raceHintTime` 6 s at the very first race, never on a retry.
+  Settings > How to play brings both back.
+- Race-start sting: `Sfx.raceStart` (`art/make_sfx.py` `race_start`:
+  two low beeps and a high GO, 0.9 s), on every race start and retry.
+- Changed from D50: the standings panel shows from the player's first
+  touchdown (everyone is level before) and sits **bottom right in
+  portrait**, beside the status panel; up top it covered the rivals'
+  stacked name tags. Landscape keeps it under the buttons.
+- Place callout: a shown callout goes away as soon as the place changes
+  again, and `raceCalloutDelay` is 0.8 s (was 0.4): with robots bunched
+  together it said "4TH!" while the panel already showed 2nd.
+- Tests: ladder tour stops (`spotlight_tour_test`); standings from the
+  first touchdown, hint only at the first race and not on retry
+  (`versus_race_test`); callout taken down on a new place
+  (`race_standings_test`); race HUD with the hint card and every page
+  with the header note fit on 6 sizes. 309 tests pass.
+- Simulator (iPhone 17 Pro Max, portrait): ladder with race-gear robots
+  and the 3-step tour, the first race's hint card, standings bottom
+  right with the tags clear. Not checked there: the Workshop / Stats
+  note (layout test only), landscape, and the sting by ear (the
+  Simulator plays audio, but I can't hear it).
+
+### R6 — Versus balance, docs, version  ☑
+- `tool/versus_report_test.dart` (`--timeout none`, ~3.5 min + ~3 min):
+  part 1 plays races where all 4 robots are bots from a skill grid
+  (0.15-0.9 in 0.05 steps, 20 rounds = 80 races per rung, the race's
+  gear) and saves finishing distances per race and skill to
+  `build/versus_samples.json`; win chances for any rival skills follow
+  from those (no contact, so finishes are independent), so rival skills
+  can be tried offline. Part 2 plays real races at the Tuning skills.
+  `--dart-define=SAMPLES_ONLY=true` / `CHECK_ONLY=true` run one part.
+- Learned: the placeholder skills made race 1 a sure thing (0.6 won
+  100%) and races 5-6 nearly hopeless (0.6: 3-6%, 0.8: 25-45%). The
+  strongest rival decides most races; harder hills squeeze the gap
+  between skills (on Obsidian Maw 0.6 and 0.9 bots finish within ~15%
+  of each other), so later rungs need only small skill steps. Seed
+  noise is big: 12 races per cell swung race 2 from 25% to 58%; check
+  with 24+ races and fresh seeds.
+- New rival skills (race 1 → 6): [0.3, 0.4, 0.5], [0.35, 0.45, 0.5],
+  [0.35, 0.5, 0.6], [0.4, 0.5, 0.6], [0.45, 0.55, 0.6],
+  [0.5, 0.6, 0.65]. Real races, 24 per cell (wins %):
+
+  | Race | p0.4 | p0.6 | p0.8 |
+  |---|---|---|---|
+  | 1 | 17 | 79 | 100 |
+  | 2 | 29 | 58 | 100 |
+  | 3 | 0 | 46 | 83 |
+  | 4 | 4 | 33 | 83 |
+  | 5 | 0 | 29 | 67 |
+  | 6 | 4 | 29 | 67 |
+
+  On target for 0.6 (2 in 3 → 1 in 4) and 0.4 (wins races 1-2). 0.8
+  wins most of the time, ~2 in 3 at the top.
+- README: Versus section, tools, status 1.2.0. CLAUDE.md: race end,
+  code map, block done. `pubspec.yaml` → `1.2.0+5`. 309 tests pass.
+- Not done: a Versus screenshot for the README (none taken yet), a
+  real-person playtest of the new numbers.
+
+### R7 — Feedback: spread start, darker rivals  ☑
+- Developer feedback: the 4 robots dropped on one spot cluttered the
+  start; rivals should look darker so the player's robot stands out.
+- Rivals now drop at their own spots, `Tuning.rivalStartOffsets`
+  [-4, 3, 6] m sideways from the player's drop point (measured in the
+  air: on a bumpy slope the drop tilts along the ground normal, so
+  ground offsets bunched them up again; `Robot.dropPoint` /
+  `groundXForDrop` scan for the ground spot). Every robot's distance
+  counts from its own spot, so a spot ahead is no head start. Wider
+  offsets (±6-10 m) put robots off screen once the camera zooms in.
+- Rival art is darkened (`Tuning.rivalDarken` 0.55) before the colour
+  tint (one colour matrix, `RivalLook.tintMatrix`). Name tags no
+  longer step up per rival (that was for the shared start spot and now
+  put a tag on the neighbour).
+- `DerbyGame(spreadStart: false)` (tests only) keeps the shared spot
+  for the "robots never touch" test.
+- Tests: drop spots at the offsets and apart, distances start at 0;
+  darkened art keeps each rival's hue. 311 tests pass. Simulator
+  (portrait): all 4 apart and on screen at the start.
+
+### R8 — Feedback: reverse spin energy, final distances on the card  ☑
+- Developer feedback: counter-clockwise (held) spins should give more
+  energy; the race card showed rivals still running with their live
+  distance and should show final distances.
+- `spinEnergyTurns` (landing.dart): counter-clockwise turns count
+  `Tuning.reverseSpinEnergyFactor` 1.5× (all robots, Survival too).
+  `tool/simulate_runs_test.dart`, level 1, before → after: skill 0.7
+  3180 → 3943 m, highest jump 56 → 69 m; skill 0.9 4508 → 4421 m;
+  skill 0.4 1826 → 1429 m (6 seeds, within seed noise). Survival stars
+  and Versus balance not re-run.
+- Race end in two stages: place locked → recorded and paid at once
+  (`_settleRace`), then the race runs on at `raceSettledFastForward`
+  16 (tap: 32), camera on the leading rival still running
+  (`RaceStandings.leaderIndex`), banner "YOU FINISHED 4TH · THE OTHERS
+  FINISH…"; the card (`_finishRace`) appears once every racer is down,
+  every row with a flag.
+- Tests: reverse turns gather more; the fast-forward test now checks
+  the settled stage (recorded, ×32 after the tap) and a card with every
+  racer finished; `leaderIndex`. 312 tests pass.
+- Simulator (portrait, race 1, player out at 454 m with all rivals
+  ahead): settled banner, then the card with final distances (4277 /
+  2645 / 1841 m) about 14 s later with one tap.
+
+### R9 — Feedback: rival results at once  ☑
+- Developer feedback: watching the rest of the race at ×32 is too long;
+  just work it out and show the rivals' results.
+- The card shows as soon as the player's place is settled (recorded and
+  paid then). Rivals still running are played out behind it
+  (`DerbyGame._resolveRivals`): fixed 1/60 s game frames back to back,
+  up to `Tuning.raceResolveBudget` 8 ms and `raceResolveMaxFrames` 90
+  per screen frame (≈ 45 m of travel; the hill is built 100 m ahead and
+  new pieces load between screen frames). Their podium rows say
+  "racing…" and fill in with final distance and flag as they finish
+  (`RunResult.withStandings`). The settled ×16/×32 stage, its banner
+  and `leaderIndex` are gone.
+- Bug found in the Simulator: two rivals froze at ~1150 m behind the
+  card. The first version stepped by the screen's frame time; a long
+  screen frame became one big physics step and robots tunnelled through
+  the thin hill surface. Fixed step now; and any robot more than
+  `Tuning.fellThroughDepth` 3 m below the surface ends its run (never
+  waits forever). A test with 0.25 s screen frames fails on the old code
+  (Dyna-Mo below the hill at 250 m) and passes now.
+- Simulator: card at once, first row filled in about a second later;
+  after the fix, a full card with final distances (3082 / 2823 /
+  1457 m). How long the last row takes on a real phone is not
+  measured.
+- Versus balance re-run with the 1.5× reverse-spin energy (R8), same
+  rival skills and seeds as R6, 24 real races per cell (wins %, R6 in
+  brackets):
+
+  | Race | p0.4 | p0.6 | p0.8 |
+  |---|---|---|---|
+  | 1 | 17 (17) | 63 (79) | 100 (100) |
+  | 2 | 8 (29) | 63 (58) | 100 (100) |
+  | 3 | 17 (0) | 42 (46) | 100 (83) |
+  | 4 | 25 (4) | 54 (33) | 83 (83) |
+  | 5 | 0 (0) | 21 (29) | 63 (67) |
+  | 6 | 8 (4) | 21 (29) | 58 (67) |
+
+  Still on target (0.6: ~2 in 3 → ~1 in 4–5; 0.4 can win early races;
+  0.8 wins most, ~60% at the top). The shifts are about the size of the
+  seed noise; no retune.

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../game/derby_game.dart';
 import '../game/landing.dart';
 import '../game/levels.dart';
+import '../game/races.dart';
 import '../game/palette.dart';
 import '../game/robot_sprites.dart';
 import '../game/robot_stats.dart';
@@ -11,6 +12,7 @@ import 'debug_overlay.dart';
 import 'hud_buttons.dart';
 import 'layout.dart';
 import 'outlined_text.dart';
+import 'race_hud.dart';
 import 'run_summary.dart';
 import 'status_panel.dart';
 
@@ -39,8 +41,8 @@ class Hud extends StatelessWidget {
   /// Pauses the run (button hidden when null or once the run is over).
   final VoidCallback? onPause;
 
-  /// Starts the next level from the run summary (shown only when that
-  /// level is unlocked).
+  /// Starts the next level (Versus: the next race) from the run summary
+  /// (shown only when it is unlocked).
   final VoidCallback? onNextLevel;
 
   @override
@@ -68,6 +70,12 @@ class Hud extends StatelessWidget {
                   ),
                 ),
               ),
+              // Versus: standings, rival markers, place callout,
+              // fast-forward banner.
+              if (game.isVersus)
+                Positioned.fill(
+                  child: RaceHud(info: info, portrait: portrait),
+                ),
               // Pause and Restart; hidden once the run is over (the run
               // card has its own Play again).
               if (info.result == null)
@@ -107,10 +115,11 @@ class Hud extends StatelessWidget {
                           max: info.spinEnergyMax,
                         ),
                       const SizedBox(height: 4),
-                      _StarProgress(
-                        targets: Levels.of(game.level).starDistances,
-                        passed: info.starsPassed,
-                      ),
+                      if (!game.isVersus)
+                        _StarProgress(
+                          targets: Levels.of(game.level).starDistances,
+                          passed: info.starsPassed,
+                        ),
                       // Combo Coil streak, while one is going.
                       if (info.comboMax > 0 &&
                           info.comboSteps > 0 &&
@@ -151,7 +160,15 @@ class Hud extends StatelessWidget {
                         builder: (context, sprites) => RunSummary(
                           head: sprites.data?.part(
                             UpgradeTrack.rocketHead,
-                            game.profile.tierOf(UpgradeTrack.rocketHead),
+                            switch (game.race) {
+                              final race? => Races.tierOf(
+                                race,
+                                UpgradeTrack.rocketHead,
+                              ),
+                              null => game.profile.tierOf(
+                                UpgradeTrack.rocketHead,
+                              ),
+                            },
                           ),
                           result: result,
                           bestDistance: info.bestDistance,
@@ -159,11 +176,18 @@ class Hud extends StatelessWidget {
                           onPlayAgain: game.restart,
                           onMenu: onMenu,
                           onWorkshop: onWorkshop,
-                          onNextLevel:
+                          onNextLevel: switch (game.race) {
+                            final race? =>
+                              race < Races.count &&
+                                      game.profile.isRaceUnlocked(race + 1)
+                                  ? onNextLevel
+                                  : null,
+                            null =>
                               game.level < Levels.count &&
-                                  game.profile.isUnlocked(game.level + 1)
-                              ? onNextLevel
-                              : null,
+                                      game.profile.isUnlocked(game.level + 1)
+                                  ? onNextLevel
+                                  : null,
+                          },
                         ),
                       ),
                     ),

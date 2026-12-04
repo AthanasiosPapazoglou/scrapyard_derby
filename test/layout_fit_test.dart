@@ -9,8 +9,10 @@ import 'package:scrapyard_derby/profile/player_profile.dart';
 import 'package:scrapyard_derby/ui/hud.dart';
 import 'package:scrapyard_derby/ui/level_select_page.dart';
 import 'package:scrapyard_derby/ui/main_menu.dart';
+import 'package:scrapyard_derby/ui/mode_select_page.dart';
 import 'package:scrapyard_derby/ui/robot_stats_page.dart';
 import 'package:scrapyard_derby/ui/settings_page.dart';
+import 'package:scrapyard_derby/ui/versus_ladder_page.dart';
 import 'package:scrapyard_derby/ui/workshop_page.dart';
 
 /// Every page must lay out without overflow on phones held either way and
@@ -35,6 +37,7 @@ const Map<String, Set<String>> _knownMisfits = {};
 PlayerProfile _midGameProfile() => PlayerProfile(
   scrap: 12345,
   levelBest: {1: 4400, 2: 2100, 3: 800},
+  raceBestPlace: {1: 1, 2: 3},
   upgradeLevels: {'plating': 2, 'springLegs': 3, 'rocketHead': 1},
   gadgetLevels: {'scrapMagnet': 1, 'autoGyro': 2},
 );
@@ -76,14 +79,100 @@ Widget _hudWithSummary() {
   );
 }
 
+/// A Versus HUD mid-race: standings with long names, markers on both
+/// edges (two on one side), a place callout and the fast-forward banner.
+Widget _raceHud() {
+  final game = DerbyGame(profile: _midGameProfile(), race: 6);
+  const c = Color(0xFF3AA7A3);
+  game.hud.value = const HudInfo(
+    distance: 3812,
+    standings: [
+      Standing(name: 'Crimson Crank', color: c, distance: 12345),
+      Standing(
+        name: 'YOU',
+        color: c,
+        distance: 3812,
+        isPlayer: true,
+        finished: true,
+      ),
+      Standing(name: 'The Maw', color: c, distance: 3500),
+      Standing(name: 'Onyx', color: c, distance: 120, finished: true),
+    ],
+    place: 2,
+    callout: PlaceCallout(place: 2, improved: false, serial: 1),
+    markers: [
+      RivalMarker(name: 'A', color: c, onRight: true, height: 0.4, gap: 8533),
+      RivalMarker(name: 'B', color: c, onRight: true, height: 0.41, gap: 12),
+      RivalMarker(name: 'C', color: c, onRight: false, height: 0.7, gap: -312),
+    ],
+    fastForward: 4,
+    raceHint: true,
+  );
+  return Scaffold(
+    body: Hud(game: game, onMenu: () {}, onPause: () {}),
+  );
+}
+
+/// A HUD with a finished Versus race, so the race card shows.
+Widget _hudWithRaceSummary() {
+  final game = DerbyGame(profile: _midGameProfile(), race: 6);
+  const c = Color(0xFF3AA7A3);
+  game.hud.value = HudInfo(
+    distance: 12812,
+    result: RunResult(
+      end: RunEnd.stuck,
+      distance: 12812,
+      isNewBest: false,
+      stats: RunStats()
+        ..addLanding(LandingType.clean)
+        ..reportHeight(18.4),
+      scrap: const [
+        ScrapLine('Distance', 1281),
+        ScrapLine('Level 6 x2.5', 1922),
+        ScrapLine('Stars +12%', 154),
+        ScrapLine('1st place +60%', 769),
+        ScrapLine('First win, race 6', 900),
+      ],
+      level: 6,
+      race: 6,
+      place: 1,
+      standings: const [
+        Standing(
+          name: 'YOU',
+          color: c,
+          distance: 12812,
+          isPlayer: true,
+          finished: true,
+        ),
+        Standing(
+          name: 'Crimson Crank',
+          color: c,
+          distance: 12345,
+          finished: true,
+        ),
+        Standing(name: 'The Maw', color: c, distance: 3500, finished: true),
+        Standing(name: 'Onyx', color: c, distance: 120, finished: true),
+      ],
+      isFirstWin: true,
+    ),
+  );
+  return Scaffold(
+    body: Hud(game: game, onMenu: () {}, onNextLevel: () {}),
+  );
+}
+
 final Map<String, Widget Function()> _pages = {
   'main menu': () => MainMenu(profile: _midGameProfile()),
+  'mode select': () => ModeSelectPage(profile: _midGameProfile()),
   'level select': () => LevelSelectPage(profile: _midGameProfile()),
+  'versus ladder': () => VersusLadderPage(profile: _midGameProfile()),
   'workshop': () => WorkshopPage(profile: _midGameProfile()),
   'workshop gadgets': () => WorkshopPage(profile: _midGameProfile()),
   'robot stats': () => RobotStatsPage(profile: _midGameProfile()),
   'settings': () => SettingsPage(profile: _midGameProfile()),
   'run summary': _hudWithSummary,
+  'race hud': _raceHud,
+  'race summary': _hudWithRaceSummary,
 };
 
 void main() {
